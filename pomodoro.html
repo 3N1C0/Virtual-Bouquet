@@ -7,17 +7,18 @@
 <style>
   html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,sans-serif}
   canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
-  #bar{position:fixed;left:0;right:0;bottom:22px;display:flex;justify-content:center;gap:12px}
+  #bar{position:fixed;left:50%;transform:translateX(-50%);bottom:22px;display:flex;gap:12px}
   button{background:rgba(255,255,255,.07);color:#eee;border:1px solid rgba(255,255,255,.25);
     border-radius:20px;padding:9px 20px;font-size:15px;cursor:pointer;min-width:96px}
   button:hover{background:rgba(255,255,255,.14)}
-  #cap{position:fixed;top:18px;left:0;right:0;text-align:center;color:rgba(255,255,255,.45);
-    font-size:13px;letter-spacing:.18em;text-transform:uppercase}
+  #back{position:fixed;left:16px;bottom:16px;background:rgba(255,255,255,.07);color:#eee;text-decoration:none;
+    border:1px solid rgba(255,255,255,.25);border-radius:20px;padding:8px 14px;font-size:14px}
+  #back:hover{background:rgba(255,255,255,.14)}
 </style>
 </head>
 <body>
 <canvas id="gl"></canvas>
-<div id="cap">Focus · 25 min</div>
+<a id="back" href="index.html">&#8592; Back to bouquet</a>
 <div id="bar">
   <button id="toggle">Start</button>
   <button id="restart">Restart</button>
