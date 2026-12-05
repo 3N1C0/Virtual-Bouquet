@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pomodoro, Baby's Breath</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,sans-serif}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #bar{position:fixed;left:0;right:0;bottom:22px;display:flex;justify-content:center;gap:12px}
+  button{background:rgba(255,255,255,.07);color:#eee;border:1px solid rgba(255,255,255,.25);
+    border-radius:20px;padding:9px 20px;font-size:15px;cursor:pointer;min-width:96px}
+  button:hover{background:rgba(255,255,255,.14)}
+  #cap{position:fixed;top:18px;left:0;right:0;text-align:center;color:rgba(255,255,255,.45);
+    font-size:13px;letter-spacing:.18em;text-transform:uppercase}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="cap">Focus · 25 min</div>
+<div id="bar">
+  <button id="toggle">Start</button>
+  <button id="restart">Restart</button>
+</div>
+<script>
+
+// ---------- settings ----------
+const FOCUS_SECONDS = 25 * 60;
+const N = 2600;                                   // number of dots that make up the digits
+const MORPH_TIME = 0.55;                         // seconds for one digit change to flow into the next
+
+// ---------- helpers ----------
+const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
+const cv = document.getElementById('gl');
+const gl = cv.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });
+
+// ---------- digit sampling (text -> dot targets) ----------
+const textCv = document.createElement('canvas');
+textCv.width = 1000; textCv.height = 300;
+const tctx = textCv.getContext('2d', { willReadFrequently: true });
+function sampleTargets(str) {
+  tctx.clearRect(0, 0, 1000, 300);
+  tctx.fillStyle = '#fff';
+  tctx.font = 'bold 250px ui-monospace, Menlo, Consolas, monospace';
+  tctx.textAlign = 'center'; tctx.textBaseline = 'middle';
+  tctx.fillText(str, 500, 150);
+  const d = tctx.getImageData(0, 0, 1000, 300).data;
+  const pts = [];
+  for (let y = 0; y < 300; y += 5) for (let x = 0; x < 1000; x += 5) {
+    if (d[(y * 1000 + x) * 4 + 3] > 127) pts.push([(x / 1000 - 0.5) * 3.2, -(y / 300 - 0.5) * 0.96]);
+  }
+  for (let i = pts.length - 1; i > 0; i--) {                    // shuffle so the morph looks organic
+    const j = Math.random() * (i + 1) | 0; [pts[i], pts[j]] = [pts[j], pts[i]];
+  }
+  const out = new Float32Array(N * 2);
+  for (let i = 0; i < N; i++) {
+    const p = pts[i % pts.length];                              // reuse dots if the glyph has fewer than N
+    out[i * 2] = p[0] + (Math.random() - 0.5) * 0.012;
+    out[i * 2 + 1] = p[1] + (Math.random() - 0.5) * 0.012;
+  }
+  return out;
+}
+
+// ---------- WebGL ----------
+// Each vertex: fromXY(2) toXY(2) colour(3) seed(2)  -> 9 floats, 36 bytes
+const VS = `
+attribute vec2 aFrom, aTo; attribute vec3 aCol; attribute vec2 aSF;
+uniform float uT, uMorph, uK, uAsp, uPs, uPsMul, uAlpha, uTw, uPulse;
+varying vec4 vC;
+vec2 flow(vec2 p, float t){
+  return vec2(
+    sin(p.y*5.0 + t*0.8) + 0.5*sin(p.x*7.0 - t*0.6),
+    sin(p.x*4.6 - t*0.7 + 1.3) + 0.5*sin(p.y*6.1 + t*0.5));
+}
+void main(){
+  float s = aSF.x;
+  float k = clamp(uMorph*1.7 - s*0.7, 0.0, 1.0);          // staggered per dot
+  k = k*k*(3.0 - 2.0*k);
+  vec2 p = mix(aFrom, aTo, k);
+  p.y += sin(k*3.14159) * 0.08;                             // dots arc up while flying to the next digit
+  p += (0.004 + 0.004*uPulse) * flow(p, uT);
+  p += 0.0015 * vec2(sin(uT*2.3 + s*90.0), cos(uT*2.9 + aSF.y*70.0));
+  gl_Position = vec4(p.x*uK/uAsp, p.y*uK, 0.0, 1.0);
+  gl_PointSize = uPs * uPsMul;
+  float tw = mix(1.0, 0.6 + 0.4*sin(uT*1.8 + s*120.0), uTw);
+  vC = vec4(aCol, uAlpha * tw);
+}`;
+const FS = `precision mediump float; varying vec4 vC; uniform float uSoft;
+void main(){
+  float a = vC.a;
+  if (uSoft > 0.5) {
+    float d = length(gl_PointCoord - 0.5) * 2.0;
+    if (d > 1.0) discard;
+    if (uSoft > 1.5) a *= 1.0 - smoothstep(0.55, 1.0, d);   // crisp round dot
+    else a *= (1.0 - d) * (1.0 - d);                         // soft glow
+  }
+  gl_FragColor = vec4(vC.rgb, a);
+}`;
+function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+const prog = gl.createProgram();
+gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog); gl.useProgram(prog);
+const loc = {}; for (const n of ['aFrom', 'aTo', 'aCol', 'aSF']) loc[n] = gl.getAttribLocation(prog, n);
+const U = {}; for (const n of ['uT', 'uMorph', 'uK', 'uAsp', 'uPs', 'uPsMul', 'uAlpha', 'uTw', 'uPulse', 'uSoft']) U[n] = gl.getUniformLocation(prog, n);
+
+// interleaved buffer, built from the first display
+const data = new Float32Array(N * 9);
+const palette = [[1.0, 0.95, 0.97], [1.0, 0.62, 0.78], [0.72, 0.86, 1.0]];
+(function init(str) {
+  const tgt = sampleTargets(str);
+  for (let i = 0; i < N; i++) {
+    const b = i * 9, c = palette[Math.random() < 0.6 ? 0 : Math.random() < 0.5 ? 1 : 2];
+    data[b] = tgt[i * 2]; data[b + 1] = tgt[i * 2 + 1];      // from
+    data[b + 2] = tgt[i * 2]; data[b + 3] = tgt[i * 2 + 1];  // to
+    data[b + 4] = c[0]; data[b + 5] = c[1]; data[b + 6] = c[2];
+    data[b + 7] = Math.random(); data[b + 8] = Math.random();
+  }
+})(fmt(FOCUS_SECONDS));
+const vbo = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+function bindAttribs() {
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo); const S = 36;
+  gl.enableVertexAttribArray(loc.aFrom); gl.vertexAttribPointer(loc.aFrom, 2, gl.FLOAT, false, S, 0);
+  gl.enableVertexAttribArray(loc.aTo);   gl.vertexAttribPointer(loc.aTo, 2, gl.FLOAT, false, S, 8);
+  gl.enableVertexAttribArray(loc.aCol);  gl.vertexAttribPointer(loc.aCol, 3, gl.FLOAT, false, S, 16);
+  gl.enableVertexAttribArray(loc.aSF);   gl.vertexAttribPointer(loc.aSF, 2, gl.FLOAT, false, S, 28);
+}
+
+function setDisplay(str) {
+  const tgt = sampleTargets(str);
+  for (let i = 0; i < N; i++) {
+    const b = i * 9;
+    data[b] = data[b + 2]; data[b + 1] = data[b + 3];       // previous target becomes the start
+    data[b + 2] = tgt[i * 2]; data[b + 3] = tgt[i * 2 + 1];
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
+  morphT = 0;
+}
+
+function resize() {
+  const DPR = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = innerWidth * DPR; cv.height = innerHeight * DPR;
+  gl.viewport(0, 0, cv.width, cv.height);
+}
+addEventListener('resize', resize); resize();
+
+// ---------- timer state ----------
+function fmt(sec) {
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+}
+let state = 'idle';                  // idle | running | paused | done
+let remaining = FOCUS_SECONDS;
+let shown = fmt(FOCUS_SECONDS);
+let morphT = 1, pulse = 0, alphaNow = 0.9;
+
+const toggleBtn = document.getElementById('toggle');
+const restartBtn = document.getElementById('restart');
+function updateButton() {
+  toggleBtn.textContent = state === 'running' ? 'Pause' : state === 'paused' ? 'Resume' : 'Start';
+}
+function startOrPause() {
+  if (state === 'running') { state = 'paused'; }
+  else {
+    if (state === 'done' || state === 'idle') { if (state === 'done') remaining = FOCUS_SECONDS; }
+    state = 'running';
+    ensureAudio();
+    if (audio) audio.resume();
+  }
+  updateButton();
+}
+function restart() {
+  state = 'idle'; remaining = FOCUS_SECONDS;
+  updateButton();
+}
+toggleBtn.addEventListener('click', startOrPause);
+restartBtn.addEventListener('click', restart);
+addEventListener('keydown', e => {
+  if (e.key === ' ') { e.preventDefault(); startOrPause(); }
+  if (e.key === 'r' || e.key === 'R') restart();
+});
+
+// ---------- chime when the timer finishes ----------
+let audio = null;
+function ensureAudio() { if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)(); }
+function chime() {
+  if (!audio) return;
+  [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+    const when = audio.currentTime + i * 0.35;
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = 'sine'; o.frequency.value = f;
+    g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(0.15, when + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + 2.2);
+    o.connect(g); g.connect(audio.destination); o.start(when); o.stop(when + 2.3);
+  });
+}
+
+// ---------- render loop ----------
+let last = performance.now(), t = 0;
+function frameLoop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  t += dt;
+
+  if (state === 'running') {
+    remaining = Math.max(0, remaining - dt);
+    if (remaining <= 0) { state = 'done'; updateButton(); chime(); pulse = 1; }
+  }
+  const str = fmt(Math.ceil(remaining));
+  if (str !== shown) { shown = str; setDisplay(str); pulse = 1; }   // dots flow into the new digits each second
+
+  morphT += dt; const morph = Math.min(1, morphT / MORPH_TIME);
+  pulse *= 0.93;
+  const targetAlpha = state === 'running' ? 1 : state === 'paused' ? 0.4 : state === 'done' ? 1 : 0.85;
+  alphaNow += (targetAlpha - alphaNow) * 0.08;
+
+  const asp = cv.width / cv.height;
+  const K = Math.min(1.0, 0.5625 * asp);          // fit the text to the screen width
+  gl.disable(gl.DEPTH_TEST);
+  gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniform1f(U.uT, t); gl.uniform1f(U.uMorph, morph);
+  gl.uniform1f(U.uK, K); gl.uniform1f(U.uAsp, asp);
+  gl.uniform1f(U.uPs, 0.0042 * cv.width);
+  gl.uniform1f(U.uPulse, pulse);
+  gl.uniform1f(U.uTw, 0.6);
+  bindAttribs();
+
+  // 1. solid dots
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.uniform1f(U.uPsMul, 1); gl.uniform1f(U.uSoft, 2); gl.uniform1f(U.uAlpha, alphaNow);
+  gl.drawArrays(gl.POINTS, 0, N);
+
+  // 2. additive glow around every dot, brighter on each tick
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+  gl.uniform1f(U.uPsMul, 5); gl.uniform1f(U.uSoft, 1); gl.uniform1f(U.uAlpha, (0.05 + 0.08 * pulse) * alphaNow);
+  gl.drawArrays(gl.POINTS, 0, N);
+
+  requestAnimationFrame(frameLoop);
+}
+requestAnimationFrame(frameLoop);
+</script>
+</body>
+</html>
