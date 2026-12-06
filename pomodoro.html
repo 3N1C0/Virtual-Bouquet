@@ -14,15 +14,19 @@
   #back{position:fixed;left:16px;bottom:16px;background:rgba(255,255,255,.07);color:#eee;text-decoration:none;
     border:1px solid rgba(255,255,255,.25);border-radius:20px;padding:8px 14px;font-size:14px}
   #back:hover{background:rgba(255,255,255,.14)}
-  /* mobile: stack the Start/Restart bar above the Back to bouquet button */
+  #music{position:fixed;right:16px;bottom:16px;background:rgba(255,255,255,.07);color:#eee;
+    border:1px solid rgba(255,255,255,.25);border-radius:20px;padding:8px 14px;font-size:14px;cursor:pointer}
+  #music:hover{background:rgba(255,255,255,.14)}
+  /* mobile: keep the bar centered under the countdown, but lift it above the Back to bouquet button */
   @media (max-width: 600px){
-    #bar{left:16px;transform:none;bottom:68px}
+    #bar{bottom:68px}
   }
 </style>
 </head>
 <body>
 <canvas id="gl"></canvas>
 <a id="back" href="index.html">&#8592; Back to bouquet</a>
+<button id="music">&#9834; Play music</button>
 <div id="bar">
   <button id="toggle">Start</button>
   <button id="restart">Restart</button>
@@ -185,6 +189,44 @@ restartBtn.addEventListener('click', restart);
 addEventListener('keydown', e => {
   if (e.key === ' ') { e.preventDefault(); startOrPause(); }
   if (e.key === 'r' || e.key === 'R') restart();
+});
+
+// ---------- optional gentle music (same as the bouquet page) ----------
+let mCtx = null, mMaster = null, mTimer = null, mPlaying = false;
+const M_NOTES = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99];
+function mStart() {
+  mCtx = new (window.AudioContext || window.webkitAudioContext)();
+  mMaster = mCtx.createGain(); mMaster.gain.value = 0; mMaster.connect(mCtx.destination);
+  const echo = mCtx.createDelay(); echo.delayTime.value = 0.42;
+  const fb = mCtx.createGain(); fb.gain.value = 0.38;
+  echo.connect(fb); fb.connect(echo); echo.connect(mMaster);
+  mMaster.echo = echo;
+  const filt = mCtx.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 700; filt.connect(mMaster);
+  for (const f of [130.81, 196.0, 329.63, 246.94]) {           // soft pad: C, G, E, B
+    const o = mCtx.createOscillator(), g = mCtx.createGain();
+    o.type = 'triangle'; o.frequency.value = f; o.detune.value = Math.random() * 12 - 6;
+    g.gain.value = 0.035; o.connect(g); g.connect(filt); o.start();
+  }
+}
+function mPluck() {
+  const when = mCtx.currentTime + 0.02, f = M_NOTES[Math.random() * M_NOTES.length | 0] * (Math.random() < 0.3 ? 2 : 1);
+  const o = mCtx.createOscillator(), g = mCtx.createGain();
+  o.type = 'sine'; o.frequency.value = f;
+  g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(0.12, when + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, when + 2.4);
+  o.connect(g); g.connect(mMaster); g.connect(mMaster.echo);
+  o.start(when); o.stop(when + 2.5);
+}
+const musicBtn = document.getElementById('music');
+musicBtn.addEventListener('click', () => {
+  if (!mCtx) mStart();
+  mCtx.resume();
+  mPlaying = !mPlaying;
+  mMaster.gain.cancelScheduledValues(mCtx.currentTime);
+  mMaster.gain.setTargetAtTime(mPlaying ? 0.8 : 0, mCtx.currentTime, 0.6);
+  clearInterval(mTimer);
+  if (mPlaying) mTimer = setInterval(() => { if (Math.random() < 0.7) mPluck(); }, 620);
+  musicBtn.innerHTML = mPlaying ? '&#9834; Pause music' : '&#9834; Play music';
 });
 
 // ---------- chime when the timer finishes ----------
