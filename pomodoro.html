@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pomodoro, Baby's Breath</title>
 <style>
+  @import url('https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap');
   html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,sans-serif}
   canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
   #bar{position:fixed;left:50%;transform:translateX(-50%);bottom:22px;display:flex;gap:12px}
@@ -50,7 +51,7 @@ const tctx = textCv.getContext('2d', { willReadFrequently: true });
 function sampleTargets(str) {
   tctx.clearRect(0, 0, 1000, 300);
   tctx.fillStyle = '#fff';
-  tctx.font = 'bold 250px ui-monospace, Menlo, Consolas, monospace';
+  tctx.font = "250px 'Great Vibes', 'Brush Script MT', 'Lucida Handwriting', cursive";
   tctx.textAlign = 'center'; tctx.textBaseline = 'middle';
   tctx.fillText(str, 500, 150);
   const d = tctx.getImageData(0, 0, 1000, 300).data;
@@ -114,11 +115,12 @@ const U = {}; for (const n of ['uT', 'uMorph', 'uK', 'uAsp', 'uPs', 'uPsMul', 'u
 
 // interleaved buffer, built from the first display
 const data = new Float32Array(N * 9);
-const palette = [[1.0, 0.95, 0.97], [1.0, 0.62, 0.78], [0.72, 0.86, 1.0]];
+const WHITE = [1.0, 1.0, 1.0], GREEN = [0.42, 0.62, 0.32], GREY = [0.62, 0.62, 0.64];
+const pickColour = () => { const r = Math.random(); return r < 0.4 ? WHITE : r < 0.75 ? GREEN : GREY; };
 (function init(str) {
   const tgt = sampleTargets(str);
   for (let i = 0; i < N; i++) {
-    const b = i * 9, c = palette[Math.random() < 0.6 ? 0 : Math.random() < 0.5 ? 1 : 2];
+    const b = i * 9, c = pickColour();
     data[b] = tgt[i * 2]; data[b + 1] = tgt[i * 2 + 1];      // from
     data[b + 2] = tgt[i * 2]; data[b + 3] = tgt[i * 2 + 1];  // to
     data[b + 4] = c[0]; data[b + 5] = c[1]; data[b + 6] = c[2];
@@ -284,6 +286,10 @@ function frameLoop(now) {
   gl.drawArrays(gl.POINTS, 0, N);
 
   requestAnimationFrame(frameLoop);
+}
+// re-sample the digits once the script font is ready, so the first frame uses it too
+if (document.fonts && document.fonts.load) {
+  document.fonts.load("250px 'Great Vibes'").then(() => setDisplay(shown), () => {});
 }
 requestAnimationFrame(frameLoop);
 </script>
