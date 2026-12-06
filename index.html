@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Baby's Breath, Lily and Sunflower</title>
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap');
+  /* quote (disabled): @import url('https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap'); */
   html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,sans-serif}
   canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
   #music{position:fixed;right:16px;bottom:16px;background:rgba(255,255,255,.07);color:#eee;
@@ -14,6 +14,7 @@
   #timer{position:fixed;left:16px;bottom:16px;background:rgba(255,255,255,.07);color:#eee;text-decoration:none;
     border:1px solid rgba(255,255,255,.25);border-radius:20px;padding:8px 14px;font-size:14px}
   #timer:hover{background:rgba(255,255,255,.14)}
+  /* quote (disabled)
   #quote{position:fixed;left:50%;transform:translateX(-50%);bottom:10px;width:min(92vw,900px);margin:0;
     text-align:center;font-family:'Great Vibes','Brush Script MT','Lucida Handwriting',cursive;
     font-size:30px;line-height:1.3;color:#598047;pointer-events:none;
@@ -21,13 +22,16 @@
   @media (max-width: 600px){
     #quote{bottom:90px;font-size:24px}
   }
+  */
 </style>
 </head>
 <body>
 <canvas id="gl"></canvas>
 <button id="music">&#9834; Play music</button>
 <a id="timer" href="pomodoro.html">&#9201; Pomodoro timer</a>
+<!-- quote (disabled)
 <p id="quote">This Right Here Is All I Will Ever Need. I Never Imagined That In My Wildest Dreams That It Would Happen, That You And Me, That We Would Happen. But We Did. - Gilmore Girls</p>
+-->
 <script>
 
 // ---------- helpers ----------
