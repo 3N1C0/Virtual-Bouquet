@@ -13,12 +13,19 @@
   #timer{position:fixed;left:16px;bottom:16px;background:rgba(255,255,255,.07);color:#eee;text-decoration:none;
     border:1px solid rgba(255,255,255,.25);border-radius:20px;padding:8px 14px;font-size:14px}
   #timer:hover{background:rgba(255,255,255,.14)}
+  #quote{position:fixed;left:50%;transform:translateX(-50%);bottom:10px;width:min(92vw,640px);margin:0;
+    text-align:center;font-style:italic;font-size:15px;line-height:1.4;color:#598047;pointer-events:none;
+    text-shadow:0 0 2px #fff,0 0 4px #fff,0 0 8px rgba(255,255,255,.8)}
+  @media (max-width: 600px){
+    #quote{bottom:90px;font-size:13px}
+  }
 </style>
 </head>
 <body>
 <canvas id="gl"></canvas>
 <button id="music">&#9834; Play music</button>
 <a id="timer" href="pomodoro.html">&#9201; Pomodoro timer</a>
+<p id="quote">This Right Here Is All I Will Ever Need. I Never Imagined That In My Wildest Dreams That It Would Happen, That You And Me, That We Would Happen. But We Did. - Gilmore Girls</p>
 <script>
 
 // ---------- helpers ----------
